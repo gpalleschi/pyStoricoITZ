@@ -7,6 +7,16 @@ import xlwt
 from datetime import datetime
 import os
 
+def resource_path(relative_path):
+    """ Get absolute path to resource, works for dev and for PyInstaller """
+    try:
+        # PyInstaller creates a temp folder and stores path in _MEIPASS
+        base_path = sys._MEIPASS
+    except Exception:
+        base_path = os.path.abspath(".")
+
+    return os.path.join(base_path, relative_path)
+
 class App:
     def __init__(self, root):
         self.root = root
@@ -31,7 +41,7 @@ class App:
         # Set application icon
 
         try:
-            self.root.iconbitmap(r'icon/tim.ico')
+            self.root.iconbitmap(resource_path(r'icon/tim.ico'))
         except Exception as e:
             print(f"Impossibile caricare l'icona: {e}")
 
@@ -112,7 +122,7 @@ class App:
         self.spinner.grab_set()
 
         try:
-            self.spinner.iconbitmap(r'icon/tim.ico')
+            self.spinner.iconbitmap(resource_path(r'icon/tim.ico'))
         except Exception as e:
             print(f"Impossibile caricare l'icona nella popup: {e}")
         
@@ -331,7 +341,7 @@ class App:
         popup.grab_set()
 
         try:
-            popup.iconbitmap(r'icon/tim.ico')
+            popup.iconbitmap(resource_path(r'icon/tim.ico'))
         except:
             pass
 
