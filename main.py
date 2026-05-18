@@ -20,7 +20,7 @@ def resource_path(relative_path):
 class App:
     def __init__(self, root):
         self.root = root
-        self.root.title("PyStoricoITZ by SISTINA ver. 1.0 Beta")
+        self.root.title("PyStoricoITZ by SISTINA ver. 1.1 Beta")
         self.root.geometry("650x350")
         self.root.resizable(False, False)
         
@@ -249,7 +249,7 @@ class App:
                 self.root.after(0, lambda: messagebox.showerror("Errore", err_msg))
                 return
 
-            differences = []
+            all_results = []
             
             # 3. Process Listino rows
             for _, l_row in df_listino.iterrows():
@@ -269,9 +269,19 @@ class App:
                 except:
                     l_norm_date = str(l_row['Effective Start Date'])
 
+                end_date_val = l_row['Effective End Date']
+                if pd.isna(end_date_val) or str(end_date_val).strip() == '' or str(end_date_val).strip().lower() == 'nat':
+                    is_deactivation = False
+                else:
+                    is_deactivation = True
+
                 # Search in storico
+                found_match = False
+                matched_s_row = None
+                first_s_row = None
+
                 if country_code in storico_dict:
-                    found_match = False
+                    first_s_row = storico_dict[country_code][0]['data']
                     for s_info in storico_dict[country_code]:
                         s_row = s_info['data']
                         s_norm_date = s_info['norm_date']
@@ -287,37 +297,75 @@ class App:
                         
                         if match_dest and match_livello and match_rate_eco and match_rate_peck and match_start:
                             found_match = True
-                            break # Match found, move to next listino row
-                    
-                    if not found_match:
-                        # Differences found: riportiamo riga listino e prima riga storico corrispondente
-                        differences.append(l_row.tolist() + storico_dict[country_code][0]['data'])
+                            matched_s_row = s_row
+                            break
+                            
+                # Control logic
+                controls_ok = False
+                storico_out = [''] * len(df_storico.columns)
+                note_out = ''
+                
+                if is_deactivation:
+                    if found_match:
+                        controls_ok = True
+                        note_out = 'OK'
+                    else:
+                        controls_ok = False
+                        if first_s_row:
+                            storico_out = first_s_row
+                            # Trova le differenze rispetto alla prima riga dello storico
+                            diffs = []
+                            if str(l_row['Destination']) != str(first_s_row[0]): diffs.append("Destination")
+                            if str(l_row['Livello Tariffario']) != str(first_s_row[6]): diffs.append("Livello Tariffario")
+                            if str(l_row['Rate Eco']) != str(first_s_row[2]): diffs.append("Rate Eco")
+                            if str(l_row['Rate Peck']) != str(first_s_row[3]): diffs.append("Rate Peck")
+                            
+                            s_first_norm_date = storico_dict[country_code][0]['norm_date']
+                            if l_norm_date != s_first_norm_date: diffs.append("Effective Start Date")
+                            
+                            note_out = "Differenze: " + ", ".join(diffs) if diffs else "Nessuna corrispondenza esatta trovata"
+                        else:
+                            note_out = 'Country Code non presente nello storico'
                 else:
-                    # Not present in storico, prompt says "passare alla successiva occorrenza"
-                    continue
+                    # Activation
+                    if not found_match:
+                        controls_ok = True
+                        note_out = 'OK'
+                    else:
+                        controls_ok = False
+                        storico_out = matched_s_row
+                        note_out = 'Errore: occorrenza già presente nello storico'
 
-            # 4. Generate Output if differences found
-            diff_count = len(differences)
+                all_results.append(l_row.tolist() + storico_out + [note_out])
+
+            # 4. Generate Output
+            fail_count = sum(1 for row in all_results if row[-1] != 'OK')
             out_filename = None
-            if diff_count > 0:
+            if len(all_results) > 0:
                 out_filename = f"CheckListino_{datetime.now().strftime('%Y%m%d%H%M')}.xls"
                 wb = xlwt.Workbook()
-                ws = wb.add_sheet('Differenze')
+                ws = wb.add_sheet('Esito')
                 
-                # Write Header (Listino cols + Storico cols)
-                header = df_listino.columns.tolist() + [f"Storico_Col_{i+1}" for i in range(len(df_storico.columns))]
+                # Write Header (Listino cols + Storico cols + Note)
+                header = df_listino.columns.tolist() + [f"Storico_Col_{i+1}" for i in range(len(df_storico.columns))] + ["Note"]
                 for col_idx, val in enumerate(header):
                     ws.write(0, col_idx, str(val))
                 
                 # Write Data
-                for row_idx, row_data in enumerate(differences):
+                for row_idx, row_data in enumerate(all_results):
                     for col_idx, val in enumerate(row_data):
-                        ws.write(row_idx + 1, col_idx, str(val))
+                        if pd.isna(val):
+                            str_val = ""
+                        else:
+                            str_val = str(val)
+                            if str_val.lower() in ['nan', 'nat']:
+                                str_val = ""
+                        ws.write(row_idx + 1, col_idx, str_val)
                 
                 wb.save(out_filename)
             
             # Show completion popup
-            self.root.after(0, lambda: self.finish_processing(diff_count, out_filename))
+            self.root.after(0, lambda: self.finish_processing(fail_count, out_filename))
 
         except Exception as e:
             err_msg = f"Si è verificato un errore: {e}"
@@ -328,7 +376,7 @@ class App:
 
     def finish_processing(self, count, filename=None):
         msg = f"Elaborazione terminata.\nTotale differenze trovate: {count}"
-        if count > 0 and filename:
+        if filename:
             msg += f"\n\nGenerato file {filename}"
         
         # Popup personalizzata con lo stesso sfondo della pagina principale
