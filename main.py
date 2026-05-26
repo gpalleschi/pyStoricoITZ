@@ -20,7 +20,7 @@ def resource_path(relative_path):
 class App:
     def __init__(self, root):
         self.root = root
-        self.root.title("PyStoricoITZ by SISTINA ver. 1.1 Beta")
+        self.root.title("PyStoricoITZ by SISTINA ver. 1.2 Beta")
         self.root.geometry("650x350")
         self.root.resizable(False, False)
         
@@ -217,17 +217,30 @@ class App:
                 encodings = ['utf-8', 'latin-1', 'cp1252']
                 df_storico = None
                 last_err = None
+                import csv
                 
                 for enc in encodings:
                     try:
-                        df_storico = pd.read_csv(storico_path, sep=';', header=None, dtype=str, encoding=enc)
-                        break # Se carica correttamente, esce dal ciclo
-                    except (UnicodeDecodeError, LookupError) as e:
+                        valid_rows = []
+                        with open(storico_path, 'r', encoding=enc) as f:
+                            reader = csv.reader(f, delimiter=';')
+                            for row in reader:
+                                # Salta le righe prima dell'header che non hanno 10 colonne
+                                if len(row) == 10:
+                                    valid_rows.append(row)
+                        
+                        if valid_rows:
+                            df_storico = pd.DataFrame(valid_rows, dtype=str)
+                            break # Se carica correttamente, esce dal ciclo
+                        else:
+                            last_err = Exception(f"Nessuna riga con 10 colonne trovata con codifica {enc}.")
+                            continue
+                    except Exception as e:
                         last_err = e
                         continue
                 
                 if df_storico is None:
-                    raise last_err if last_err else Exception("Impossibile decodificare il file storico con le codifiche standard (UTF-8, Latin-1, CP1252).")
+                    raise last_err if last_err else Exception("Impossibile decodificare il file storico o nessuna riga valida trovata.")
 
                 # Store in dict for O(1) lookup: key is column index 1 (Country Code)
                 storico_dict = {}
